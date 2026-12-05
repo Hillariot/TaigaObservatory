@@ -94,7 +94,6 @@ void loop() {
     WiFiClient wifi;
     HTTPClient http;
     if (http.begin(wifi, INGEST_URL)) {
-      http.setConnectTimeout(2500);
       http.setTimeout(3500);
       http.addHeader("Content-Type", "application/json");
       http.addHeader("X-Device-Key", DEVICE_KEY);
