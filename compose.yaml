@@ -1,0 +1,72 @@
+name: taiga-observatory
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: taiga
+      POSTGRES_USER: taiga
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-compose-database}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taiga -d taiga"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_HTTP_PORTS: 8080
+      Taiga__DatabaseHost: db
+      Taiga__DatabasePassword: ${POSTGRES_PASSWORD:-local-compose-database}
+      Taiga__AdminUser: ${TAIGA_ADMIN_USER:-admin}
+      Taiga__AdminPassword: ${TAIGA_ADMIN_PASSWORD:-}
+      Taiga__KeyDirectory: /var/lib/taiga/keys
+      Taiga__Demo: ${TAIGA_DEMO:-true}
+      Taiga__DemoKey: ${TAIGA_DEMO_KEY:-local-taiga-demo-key}
+      Taiga__SecureCookies: ${TAIGA_SECURE_COOKIES:-false}
+    volumes:
+      - keys:/var/lib/taiga/keys
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${TAIGA_BIND:-0.0.0.0}:${TAIGA_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  simulator:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    restart: unless-stopped
+    environment:
+      TAIGA_API: http://backend:8080
+      TAIGA_DEMO: ${TAIGA_DEMO:-true}
+      TAIGA_DEMO_KEY: ${TAIGA_DEMO_KEY:-local-taiga-demo-key}
+      PYTHONUNBUFFERED: 1
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  postgres:
+  keys:
